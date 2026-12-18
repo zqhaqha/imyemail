@@ -64,7 +64,7 @@ const folderLabels: Record<string, string> = {
   Trash: "已删除",
 }
 
-type ComposeDraft = { key: string; id?: string; mailboxId?: string; to?: string; cc?: string; bcc?: string; subject?: string; text?: string; html?: string; files?: File[]; isDraft?: boolean }
+type ComposeDraft = { key: string; id?: string; mailboxId?: string; to?: string; cc?: string; bcc?: string; subject?: string; text?: string; html?: string; files?: File[]; isDraft?: boolean; inReplyTo?: string; references?: string }
 type MailFilter = "all" | "unread" | "starred" | "attachments" | "recent7"
 type MailView = "folder" | "starred" | "label" | "scheduled" | "sendQueue" | "external" | "unknown"
 type MailListResponse = { items?: MailMessage[]; nextCursor?: string }
@@ -799,7 +799,7 @@ export function MailPage() {
   }
   function openReply(message: MailMessage, aiText?: string) {
     if (!canSendMail) return
-    openCompose({ key: `reply-${message.id}-${Date.now()}`, mailboxId: message.mailboxId, to: message.from, subject: withPrefix(message.subject, "Re:"), text: aiText ? `${aiText}\n\n${quoteMessage(message)}` : quoteMessage(message) })
+    openCompose({ key: `reply-${message.id}-${Date.now()}`, mailboxId: message.mailboxId, to: message.from, subject: withPrefix(message.subject, "Re:"), text: aiText ? `${aiText}\n\n${quoteMessage(message)}` : quoteMessage(message), inReplyTo: message.messageId, references: message.messageId })
   }
   function openForward(message: MailMessage) {
     if (!canSendMail) return
@@ -4106,7 +4106,7 @@ function ComposeDialog({ mailbox, open, draft, limits, canSend, canManageDrafts,
     const bcc = showBcc ? splitEmails(bccValue) : []
     const text = body.text
     const html = body.html || plainTextToHtml(text)
-    const payload: SendPayload = { mailboxId: mailbox.id, to, cc, bcc, subject: subjectValue, text, html, attachments }
+    const payload: SendPayload = { mailboxId: mailbox.id, to, cc, bcc, subject: subjectValue, text, html, attachments, inReplyTo: draft?.inReplyTo, references: draft?.references }
     const separateRecipients = Array.from(new Set([...to, ...cc, ...bcc]))
     const payloads = sendSeparately && separateRecipients.length > 0
       ? separateRecipients.map((recipient): SendPayload => ({ ...payload, to: [recipient], cc: [], bcc: [] }))

@@ -814,6 +814,7 @@ func (a *App) migrateMailboxSecurityAndLimits(ctx context.Context) error {
 		"attachment_limit_mb":     `ALTER TABLE mailboxes ADD COLUMN attachment_limit_mb INTEGER NOT NULL DEFAULT 0`,
 		"app_password_hash":       `ALTER TABLE mailboxes ADD COLUMN app_password_hash TEXT NOT NULL DEFAULT ''`,
 		"app_password_created_at": `ALTER TABLE mailboxes ADD COLUMN app_password_created_at TEXT`,
+		"password_ciphertext":     `ALTER TABLE mailboxes ADD COLUMN password_ciphertext TEXT NOT NULL DEFAULT ''`,
 	} {
 		if !columns[name] {
 			if _, err := a.db.ExecContext(ctx, statement); err != nil {

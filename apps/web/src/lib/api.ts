@@ -198,6 +198,7 @@ export const api = {
   deleteDomain: (id: string) => request<{ ok: boolean }>(`/api/admin/domains/${id}`, { method: "DELETE" }),
   mailboxes: () => request<ListResponse<Mailbox>>("/api/admin/mailboxes"),
   createMailbox: (payload: { domainId: string; localPart: string; displayName: string; password: string; quotaMb: number; attachmentLimitMb: number; role: "admin" | "user"; ownerLoginName?: string; ownerEmail?: string; userId?: string }) => request<Mailbox>("/api/admin/mailboxes", { method: "POST", body: JSON.stringify(payload) }),
+  mailboxPassword: (id: string) => request<{ password: string; available: boolean }>(`/api/admin/mailboxes/${id}/password`),
   updateMailbox: (id: string, payload: { userId: string; displayName: string; quotaMb: number; attachmentLimitMb: number; status: string }) => request<Mailbox>(`/api/admin/mailboxes/${id}`, { method: "POST", body: JSON.stringify(payload) }),
   deleteMailbox: (id: string) => request<{ ok: boolean }>(`/api/admin/mailboxes/${id}`, { method: "DELETE" }),
   aliases: () => request<ListResponse<Alias>>("/api/admin/aliases"),

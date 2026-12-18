@@ -29,6 +29,8 @@ type MIMEMessage struct {
 	Text        string
 	HTML        string
 	MessageID   string
+	InReplyTo   string
+	References  string
 	Date        time.Time
 	Attachments []AttachmentInput
 }
@@ -45,6 +47,8 @@ func BuildMIME(m MIMEMessage) ([]byte, error) {
 	writeHeader("Cc", strings.Join(m.CC, ", "))
 	writeHeader("Subject", mime.QEncoding.Encode("utf-8", m.Subject))
 	writeHeader("Message-ID", m.MessageID)
+	writeHeader("In-Reply-To", m.InReplyTo)
+	writeHeader("References", m.References)
 	writeHeader("Date", m.Date.Format(time.RFC1123Z))
 	writeHeader("MIME-Version", "1.0")
 

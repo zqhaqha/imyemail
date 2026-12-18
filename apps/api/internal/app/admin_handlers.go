@@ -2,8 +2,10 @@ package app
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
 	"errors"
+	"math/big"
 	"net/http"
 	"strconv"
 	"strings"
@@ -711,6 +713,20 @@ func (a *App) handleListMailboxes(w http.ResponseWriter, r *http.Request) {
 	respondJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
+// generateStrongPassword creates a cryptographically random password.
+func generateStrongPassword(n int) (string, error) {
+	const alphabet = "abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789!@#$%^&*-_"
+	out := make([]byte, n)
+	for i := range out {
+		idx, err := rand.Int(rand.Reader, big.NewInt(int64(len(alphabet))))
+		if err != nil {
+			return "", err
+		}
+		out[i] = alphabet[idx.Int64()]
+	}
+	return string(out), nil
+}
+
 func (a *App) handleCreateMailbox(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		DomainID          string `json:"domainId"`
@@ -728,16 +744,24 @@ func (a *App) handleCreateMailbox(w http.ResponseWriter, r *http.Request) {
 		badRequest(w, err)
 		return
 	}
+	if strings.TrimSpace(req.Password) == "" {
+		generated, err := generateStrongPassword(20)
+		if err != nil {
+			respondError(w, http.StatusInternalServerError, "failed to generate password")
+			return
+		}
+		req.Password = generated
+	}
+	if len(req.Password) < 8 {
+		badRequest(w, errors.New("password must be at least 8 characters"))
+		return
+	}
 	if err := requireString("domainId", req.DomainID); err != nil {
 		badRequest(w, err)
 		return
 	}
 	if err := requireString("localPart", req.LocalPart); err != nil {
 		badRequest(w, err)
-		return
-	}
-	if len(req.Password) < 8 {
-		badRequest(w, errors.New("password must be at least 8 characters"))
 		return
 	}
 	if req.AttachmentLimitMB < 0 || req.AttachmentLimitMB > 1024 {
@@ -776,9 +800,9 @@ func (a *App) handleCreateMailbox(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback()
 	now := a.now().UTC().Format(time.RFC3339Nano)
 	userID := strings.TrimSpace(req.UserID)
-	displayName := req.DisplayName
+	displayName := strings.TrimSpace(req.DisplayName)
 	if displayName == "" {
-		displayName = address
+		displayName = local
 	}
 	if userID != "" {
 		var disabled int
@@ -833,12 +857,39 @@ func (a *App) handleCreateMailbox(w http.ResponseWriter, r *http.Request) {
 		badRequest(w, err)
 		return
 	}
+	// Store an encrypted copy of the password so admins can copy it later.
+	if cipher, encErr := a.encryptExternalIMAPPassword(req.Password); encErr == nil {
+		_, _ = a.db.ExecContext(r.Context(), `UPDATE mailboxes SET password_ciphertext=? WHERE id=?`, cipher, mailboxID)
+	}
 	m, err := a.mailboxByID(r.Context(), mailboxID)
 	if err != nil {
 		respondError(w, http.StatusInternalServerError, "failed to load mailbox")
 		return
 	}
 	respondJSON(w, http.StatusCreated, m)
+}
+
+func (a *App) handleGetMailboxPassword(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	var cipher string
+	if err := a.db.QueryRowContext(r.Context(), `SELECT COALESCE(password_ciphertext,'') FROM mailboxes WHERE id=?`, id).Scan(&cipher); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			respondError(w, http.StatusNotFound, "mailbox not found")
+			return
+		}
+		respondError(w, http.StatusInternalServerError, "failed to load mailbox")
+		return
+	}
+	if strings.TrimSpace(cipher) == "" {
+		respondJSON(w, http.StatusOK, map[string]any{"password": "", "available": false})
+		return
+	}
+	plain, err := a.decryptExternalIMAPPassword(cipher)
+	if err != nil {
+		respondError(w, http.StatusInternalServerError, "failed to decrypt password")
+		return
+	}
+	respondJSON(w, http.StatusOK, map[string]any{"password": plain, "available": true})
 }
 
 func (a *App) handleUpdateMailbox(w http.ResponseWriter, r *http.Request) {
